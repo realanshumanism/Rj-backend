@@ -1,0 +1,25 @@
+# Dependencies
+node_modules/
+
+# Environment variables (keep .env.example tracked)
+.env
+.env.*
+!.env.example
+
+# Logs & Debug
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Runtime & Testing
+coverage/
+uploads/
+tmp/
+
+# IDE & OS
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
