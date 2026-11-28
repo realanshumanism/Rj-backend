@@ -364,19 +364,36 @@ const seedAdminIfEmpty = async () => {
   console.log(`🌱 [SEED]: Created initial Admin account (${username.trim()}) in MongoDB.`);
 };
 
+let seedPromise = null;
+let seededSuccessfully = false;
+
 /**
  * Populate MongoDB collections with initial portfolio content if empty.
+ * Runs at most once per connected runtime (safe for serverless warm instances).
  */
 const seedDatabaseIfEmpty = async () => {
-  await Promise.all([
-    seedAdminIfEmpty(),
-    seedCollectionIfEmpty(AudioTrack, initialAudioTracks, "audio tracks"),
-    seedCollectionIfEmpty(BlogPost, initialBlogs, "blog posts"),
-    seedCollectionIfEmpty(GalleryItem, initialGallery, "gallery items"),
-    seedCollectionIfEmpty(VideoItem, initialVideos, "video items"),
-    seedCollectionIfEmpty(WorkItem, initialWork, "work items"),
-    seedCollectionIfEmpty(Achievement, initialAchievements, "achievements"),
-  ]);
+  if (seededSuccessfully) return;
+
+  if (!seedPromise) {
+    seedPromise = Promise.all([
+      seedAdminIfEmpty(),
+      seedCollectionIfEmpty(AudioTrack, initialAudioTracks, "audio tracks"),
+      seedCollectionIfEmpty(BlogPost, initialBlogs, "blog posts"),
+      seedCollectionIfEmpty(GalleryItem, initialGallery, "gallery items"),
+      seedCollectionIfEmpty(VideoItem, initialVideos, "video items"),
+      seedCollectionIfEmpty(WorkItem, initialWork, "work items"),
+      seedCollectionIfEmpty(Achievement, initialAchievements, "achievements"),
+    ])
+      .then(() => {
+        seededSuccessfully = true;
+      })
+      .catch((err) => {
+        seedPromise = null;
+        throw err;
+      });
+  }
+
+  return seedPromise;
 };
 
 module.exports = {

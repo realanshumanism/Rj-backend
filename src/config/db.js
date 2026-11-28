@@ -1,26 +1,45 @@
 const mongoose = require("mongoose");
 
+let cachedConn = null;
+let connectionPromise = null;
+
 /**
  * Connect strictly to MongoDB (Atlas or local MongoDB instance).
- * Fails startup if MONGODB_URI is missing or unreachable.
+ * Caches the active connection and in-flight promise for serverless environments (Vercel).
  */
 const connectDB = async () => {
+  if (mongoose.connection.readyState === 1 && cachedConn) {
+    return cachedConn;
+  }
+
   const uri = process.env.MONGODB_URI;
 
   if (typeof uri !== "string" || !uri.trim()) {
     throw new Error(
-      "MONGODB_URI is not configured in .env. MongoDB is required for database operations."
+      "MONGODB_URI is not configured in environment variables. MongoDB is required for database operations."
     );
   }
 
-  const conn = await mongoose.connect(uri.trim(), {
-    serverSelectionTimeoutMS: 8000,
-  });
+  if (!connectionPromise) {
+    connectionPromise = mongoose
+      .connect(uri.trim(), {
+        serverSelectionTimeoutMS: 8000,
+      })
+      .then((conn) => {
+        cachedConn = conn;
+        console.log(
+          `\n✅ [DATABASE CONNECTED]: MongoDB (${conn.connection.name}) @ ${conn.connection.host}`
+        );
+        return conn;
+      })
+      .catch((err) => {
+        connectionPromise = null;
+        cachedConn = null;
+        throw err;
+      });
+  }
 
-  console.log(
-    `\n✅ [DATABASE CONNECTED]: MongoDB (${conn.connection.name}) @ ${conn.connection.host}`
-  );
-  return conn;
+  return connectionPromise;
 };
 
 const getDBStatus = () => {

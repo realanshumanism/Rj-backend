@@ -2,11 +2,13 @@ const express = require("express");
 const cors = require("cors");
 const helmet = require("helmet");
 const apiV1Router = require("./routes");
+const { connectDB } = require("./config/db");
+const { seedDatabaseIfEmpty } = require("./utils/seedData");
 const { notFoundHandler, errorHandler } = require("./middleware/errorMiddleware");
 
 const app = express();
 
-// Trust first proxy hop when deployed behind a reverse proxy (rate limiting & secure cookies)
+// Trust first proxy hop when deployed behind a reverse proxy (Vercel / Render / Nginx)
 app.set("trust proxy", 1);
 app.disable("x-powered-by");
 
@@ -17,10 +19,12 @@ app.use(
   })
 );
 
+const normalizeOrigin = (value) => value.trim().replace(/\/+$/, "");
+
 // CORS configuration (Supports comma-separated CLIENT_URL origins)
 const configuredOrigins = (process.env.CLIENT_URL || "")
   .split(",")
-  .map((origin) => origin.trim())
+  .map(normalizeOrigin)
   .filter(Boolean);
 
 const devOrigins =
@@ -34,7 +38,11 @@ app.use(
   cors({
     origin: (origin, callback) => {
       // Allow non-browser clients (curl, server-to-server) with no Origin header
-      if (!origin || allowedOrigins.includes(origin)) {
+      if (!origin) {
+        return callback(null, true);
+      }
+      const cleanOrigin = normalizeOrigin(origin);
+      if (allowedOrigins.includes(cleanOrigin)) {
         return callback(null, true);
       }
       const corsError = new Error("Origin not allowed by CORS");
@@ -84,6 +92,21 @@ if (process.env.NODE_ENV !== "test") {
   });
 }
 
+// Ensure MongoDB connection & initial seed on serverless cold starts
+const ensureDatabaseMiddleware = async (req, res, next) => {
+  try {
+    await connectDB();
+    await seedDatabaseIfEmpty();
+    return next();
+  } catch (err) {
+    if (req.path === "/health") {
+      req.dbConnectionError = err.message;
+      return next();
+    }
+    return next(err);
+  }
+};
+
 // Root Route Welcome
 app.get("/", (req, res) => {
   res.json({
@@ -95,7 +118,7 @@ app.get("/", (req, res) => {
 });
 
 // Mount API v1
-app.use("/api/v1", apiV1Router);
+app.use("/api/v1", ensureDatabaseMiddleware, apiV1Router);
 
 // 404 & Centralized Error Handlers
 app.use(notFoundHandler);

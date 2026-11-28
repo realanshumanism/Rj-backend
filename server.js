@@ -43,12 +43,16 @@ const startServer = async () => {
   }
 };
 
-process.on("unhandledRejection", (err) => {
-  console.error("Unhandled Promise Rejection:", err);
-});
+if (require.main === module) {
+  process.on("unhandledRejection", (err) => {
+    console.error("Unhandled Promise Rejection:", err);
+  });
 
-process.on("uncaughtException", (err) => {
-  console.error("Uncaught Exception:", err);
-});
+  process.on("uncaughtException", (err) => {
+    console.error("Uncaught Exception:", err);
+  });
 
-startServer();
+  startServer();
+}
+
+module.exports = app;

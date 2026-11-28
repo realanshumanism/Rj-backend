@@ -7,10 +7,12 @@ const {
 } = require("../utils/tokenHelper");
 const { success, error } = require("../utils/apiResponse");
 
+const isProduction = process.env.NODE_ENV === "production";
+
 const REFRESH_COOKIE_OPTIONS = {
   httpOnly: true,
-  secure: process.env.NODE_ENV === "production",
-  sameSite: "strict",
+  secure: isProduction,
+  sameSite: isProduction ? "none" : "lax",
 };
 
 /**
