@@ -6,7 +6,7 @@ Express.js REST API powering the official portfolio and studio management portal
 
 ## Key Capabilities
 
-- **Hybrid Storage Engine:** Runs in **Mock Development Mode (In-Memory)** when `MONGODB_URI` is empty, and transitions to **MongoDB Atlas** automatically when `MONGODB_URI` is configured.
+- **MongoDB Persistence:** Powered exclusively by **MongoDB** & **Mongoose** (MongoDB Atlas or local MongoDB), automatically seeding initial portfolio collections and the configured admin account if empty on startup.
 - **JWT + bcrypt Admin Authentication:** Access & Refresh token architecture (`jsonwebtoken` + `bcryptjs` with work factor 12), HTTP-only refresh cookie, and login rate limiting (`express-rate-limit`).
 - **Mongoose Schemas:** Validated models for `Admin`, `Booking`, `BlogPost`, `AudioTrack`, `GalleryItem`, `VideoItem`, `WorkItem`, and `Achievement`.
 - **Cloudinary Media Pipeline:** Multer memory storage streaming to Cloudinary, with a mock preview fallback when Cloudinary credentials are not set.

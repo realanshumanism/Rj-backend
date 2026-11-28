@@ -13,23 +13,23 @@ const achievementRoutes = require("./achievementRoutes");
 const { getDBStatus } = require("../config/db");
 const { isCloudinaryConfigured } = require("../config/cloudinary");
 
-// Healthcheck & System Mode Status
+// Healthcheck & System Status
 router.get("/health", (req, res) => {
   const dbStatus = getDBStatus();
-  res.json({
-    status: "ok",
+  res.status(dbStatus.connected ? 200 : 503).json({
+    status: dbStatus.connected ? "ok" : "degraded",
     service: "RJ Anshuman Portfolio Backend",
     timestamp: new Date().toISOString(),
     environment: process.env.NODE_ENV || "development",
     database: {
-      status: dbStatus.connected ? "connected" : "mock-dev-store-active",
+      status: dbStatus.connected ? "connected" : "disconnected",
       mode: dbStatus.mode,
-      note: dbStatus.connected
-        ? "Connected to MongoDB Atlas"
-        : "Running in Hybrid In-Memory Development Mode. MongoDB credentials can be connected in .env anytime.",
+      name: dbStatus.database,
     },
     media: {
-      storage: isCloudinaryConfigured() ? "Cloudinary Active" : "Mock In-Memory Media Handler Active",
+      storage: isCloudinaryConfigured()
+        ? "Cloudinary Active"
+        : "Mock Local Preview Handler Active",
     },
     version: "v1.0.0",
   });
@@ -47,4 +47,3 @@ router.use("/work", workRoutes);
 router.use("/achievements", achievementRoutes);
 
 module.exports = router;
-

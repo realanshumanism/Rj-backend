@@ -8,12 +8,9 @@ const seedAdmin = async () => {
   const email = process.env.DEFAULT_ADMIN_EMAIL;
   const password = process.env.DEFAULT_ADMIN_PASSWORD;
 
-  if (!uri) {
-    console.log("\n=======================================================");
-    console.log("[ADMIN SEED NOTICE]: MONGODB_URI is not set in .env.");
-    console.log("In Mock Development Mode, configure DEFAULT_ADMIN_USERNAME and DEFAULT_ADMIN_PASSWORD in backend/.env.");
-    console.log("=======================================================\n");
-    process.exit(0);
+  if (!uri || !uri.trim()) {
+    console.error("MONGODB_URI is required in backend/.env to seed MongoDB.");
+    process.exit(1);
   }
 
   if (!username || !email || !password || password.length < 8) {
@@ -24,8 +21,8 @@ const seedAdmin = async () => {
   }
 
   try {
-    await mongoose.connect(uri);
-    console.log("Connected to MongoDB Atlas for Admin Seeding.");
+    await mongoose.connect(uri.trim());
+    console.log(`Connected to MongoDB (${mongoose.connection.name}) for Admin Seeding.`);
 
     let admin = await Admin.findOne({ username: username.trim() });
 
