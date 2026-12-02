@@ -2,31 +2,46 @@ const rateLimit = require("express-rate-limit");
 
 /**
  * Strict Rate Limiter for Admin Authentication (Brute Force Protection)
- * Max 10 attempts per 15 minutes per IP
+ * Max 7 failed attempts per 15 minutes per IP (successful logins are not penalized)
  */
 const authLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  max: 10,
+  max: 7,
+  skipSuccessfulRequests: true,
   standardHeaders: true,
   legacyHeaders: false,
   message: {
     success: false,
-    message: "Too many login attempts from this IP address. Please try again after 15 minutes.",
+    message: "Too many failed login attempts from this IP address. Please try again after 15 minutes.",
   },
 });
 
 /**
  * Strict Rate Limiter for Password Reset / OTP endpoints
- * Max 6 attempts per 15 minutes per IP
+ * Max 5 attempts per 15 minutes per IP
  */
 const passwordResetLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  max: 6,
+  max: 5,
   standardHeaders: true,
   legacyHeaders: false,
   message: {
     success: false,
     message: "Too many password reset attempts. Please try again after 15 minutes.",
+  },
+});
+
+/**
+ * Rate Limiter for Token Refresh endpoint
+ */
+const authRefreshLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 30,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    success: false,
+    message: "Too many session refresh requests. Please try again later.",
   },
 });
 
@@ -45,4 +60,4 @@ const bookingLimiter = rateLimit({
   },
 });
 
-module.exports = { authLimiter, passwordResetLimiter, bookingLimiter };
+module.exports = { authLimiter, passwordResetLimiter, authRefreshLimiter, bookingLimiter };

@@ -20,11 +20,11 @@ const adminService = {
     const clean = identifier.trim();
     return await Admin.findOne({
       $or: [{ username: clean }, { email: clean.toLowerCase() }],
-    }).select("+password +refreshTokenHash");
+    }).select("+password +refreshTokenHash +failedLoginAttempts +lockUntil");
   },
 
   async findById(id) {
-    return await Admin.findById(id).select("-password -refreshTokenHash");
+    return await Admin.findById(id).select("-password -refreshTokenHash +passwordChangedAt");
   },
 
   async findByEmailForReset(email) {
@@ -103,10 +103,14 @@ const blogService = {
     return await BlogPost.find(filter).sort({ createdAt: -1 });
   },
 
-  async getBySlug(slug) {
+  async getBySlug(slug, options = {}) {
     if (typeof slug !== "string" || !slug.trim()) return null;
+    const filter = { slug: slug.trim().toLowerCase() };
+    if (options.onlyPublished) {
+      filter.published = true;
+    }
     return await BlogPost.findOneAndUpdate(
-      { slug: slug.trim().toLowerCase() },
+      filter,
       { $inc: { views: 1 } },
       { new: true }
     );

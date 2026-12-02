@@ -39,7 +39,7 @@ const getPublishedBlogs = async (req, res) => {
  */
 const getBlogBySlug = async (req, res) => {
   try {
-    const post = await blogService.getBySlug(req.params.slug);
+    const post = await blogService.getBySlug(req.params.slug, { onlyPublished: true });
     if (!post) {
       return error(res, "Blog post not found.", 404);
     }

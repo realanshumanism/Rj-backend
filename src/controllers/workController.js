@@ -84,6 +84,25 @@ const createWorkItem = async (req, res) => {
 const updateWorkItem = async (req, res) => {
   try {
     const updateData = pickFields(req.body, WORK_UPDATABLE_FIELDS);
+    if (req.file) {
+      const uploadResult = await uploadMedia(req.file.buffer, {
+        folder: "rj_anshuman/work",
+        resource_type: "image",
+        mimetype: req.file.mimetype,
+      });
+      updateData.image = {
+        url: uploadResult.secure_url,
+        publicId: uploadResult.public_id,
+      };
+    } else if (typeof req.body.imageUrl === "string" && req.body.imageUrl.trim()) {
+      updateData.image = {
+        url: req.body.imageUrl.trim(),
+        publicId: "",
+      };
+    }
+    if (updateData.hasVideo !== undefined) {
+      updateData.hasVideo = updateData.hasVideo === true || updateData.hasVideo === "true";
+    }
     const updated = await workService.update(req.params.id, updateData);
     if (!updated) {
       return error(res, "Work item not found.", 404);

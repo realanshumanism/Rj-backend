@@ -74,9 +74,34 @@ const verifyRefreshToken = (token) => {
   }
 };
 
+const SESSION_COOKIE_NAME = "rj_admin_session";
+const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
+
+/**
+ * Hash a session token using SHA-256 for safe MongoDB storage.
+ */
+const hashSessionToken = (token) => {
+  return crypto.createHash("sha256").update(token).digest("hex");
+};
+
+/**
+ * Generate a cryptographically random opaque session token + SHA-256 hash.
+ */
+const createSessionToken = () => {
+  const rawToken = crypto.randomBytes(48).toString("hex");
+  return {
+    rawToken,
+    tokenHash: hashSessionToken(rawToken),
+  };
+};
+
 module.exports = {
+  SESSION_COOKIE_NAME,
+  SESSION_TTL_MS,
   generateAccessToken,
   generateRefreshToken,
   verifyAccessToken,
   verifyRefreshToken,
+  hashSessionToken,
+  createSessionToken,
 };

@@ -1,24 +1,36 @@
 const crypto = require("crypto");
 const bcrypt = require("bcryptjs");
+const Admin = require("../models/Admin");
+const AdminSession = require("../models/AdminSession");
 const { adminService } = require("../services/dataService");
+const { ADMIN_ROLES } = require("../middleware/authMiddleware");
 const {
+  SESSION_COOKIE_NAME,
+  SESSION_TTL_MS,
   generateAccessToken,
   generateRefreshToken,
   verifyRefreshToken,
+  createSessionToken,
+  hashSessionToken,
 } = require("../utils/tokenHelper");
 const { isSmtpConfigured, sendAdminResetOtpEmail } = require("../utils/emailService");
 const { success, error } = require("../utils/apiResponse");
 
-const isProduction = process.env.NODE_ENV === "production";
-
-const REFRESH_COOKIE_OPTIONS = {
-  httpOnly: true,
-  secure: isProduction,
-  sameSite: isProduction ? "none" : "lax",
+const getCookieOptions = (req) => {
+  const forwardedProto = req?.headers?.["x-forwarded-proto"];
+  const isHttps = Boolean(req?.secure || forwardedProto === "https");
+  return {
+    httpOnly: true,
+    secure: isHttps,
+    sameSite: isHttps ? "none" : "lax",
+    path: "/",
+  };
 };
 
 const OTP_EXPIRY_MS = 10 * 60 * 1000; // 10 minutes
 const MAX_OTP_ATTEMPTS = 5;
+const MAX_FAILED_LOGINS = 8;
+const LOCK_DURATION_MS = 15 * 60 * 1000; // 15 minutes
 
 const hashOtp = (otp) => crypto.createHash("sha256").update(otp).digest("hex");
 
@@ -44,6 +56,19 @@ const login = async (req, res) => {
       return error(res, "Invalid credentials. Please verify username and password.", 401);
     }
 
+    if (!ADMIN_ROLES.includes(admin.role)) {
+      return error(res, "Forbidden: Admin privileges required.", 403);
+    }
+
+    if (admin.lockUntil && admin.lockUntil.getTime() > Date.now()) {
+      const waitMins = Math.max(1, Math.ceil((admin.lockUntil.getTime() - Date.now()) / 60000));
+      return error(
+        res,
+        `Account temporarily locked after repeated failed attempts. Try again in ${waitMins} minute(s) or reset your password.`,
+        429
+      );
+    }
+
     // Compare passwords strictly via bcrypt
     let isMatch = false;
     if (admin.comparePassword && typeof admin.comparePassword === "function") {
@@ -53,20 +78,49 @@ const login = async (req, res) => {
     }
 
     if (!isMatch) {
+      const nextAttempts = (admin.failedLoginAttempts || 0) + 1;
+      const updateLock = { failedLoginAttempts: nextAttempts };
+      if (nextAttempts >= MAX_FAILED_LOGINS) {
+        updateLock.lockUntil = new Date(Date.now() + LOCK_DURATION_MS);
+      }
+      await Admin.findByIdAndUpdate(admin._id, updateLock);
       return error(res, "Invalid credentials. Please verify username and password.", 401);
     }
 
-    // Generate Tokens
+    // Generate Tokens & persist MongoDB session
     const accessToken = generateAccessToken(admin);
     const refreshToken = generateRefreshToken(admin);
+    const { rawToken: sessionToken, tokenHash } = createSessionToken();
+    const adminId = admin._id || admin.id;
 
-    // Update last login
-    await adminService.updateLastLogin(admin._id || admin.id);
+    await AdminSession.deleteMany({
+      admin: adminId,
+      expiresAt: { $lte: new Date() },
+    });
+    await AdminSession.create({
+      admin: adminId,
+      tokenHash,
+      userAgent: typeof req.headers["user-agent"] === "string" ? req.headers["user-agent"].slice(0, 255) : "",
+      expiresAt: new Date(Date.now() + SESSION_TTL_MS),
+    });
 
-    // Set Refresh Token as httpOnly cookie
+    // Clear failed login counters, save hashed refresh token, and update lastLogin
+    await Admin.findByIdAndUpdate(adminId, {
+      failedLoginAttempts: 0,
+      $unset: { lockUntil: 1 },
+      refreshTokenHash: hashSessionToken(refreshToken),
+      lastLogin: new Date(),
+    });
+
+    // Set HttpOnly MongoDB-backed session cookie & refresh token cookie
+    const cookieOptions = getCookieOptions(req);
+    res.cookie(SESSION_COOKIE_NAME, sessionToken, {
+      ...cookieOptions,
+      maxAge: SESSION_TTL_MS,
+    });
     res.cookie("refreshToken", refreshToken, {
-      ...REFRESH_COOKIE_OPTIONS,
-      maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days
+      ...cookieOptions,
+      maxAge: SESSION_TTL_MS,
     });
 
     const safeAdmin = {
@@ -83,7 +137,6 @@ const login = async (req, res) => {
       {
         admin: safeAdmin,
         accessToken,
-        refreshToken, // Also returned in body for flexible client header management
       },
       "Authentication successful. Welcome to RJ Anshuman Admin Studio."
     );
@@ -223,8 +276,12 @@ const resetPassword = async (req, res) => {
     admin.resetOtpHash = undefined;
     admin.resetOtpExpiresAt = undefined;
     admin.resetOtpAttempts = 0;
+    admin.failedLoginAttempts = 0;
+    admin.lockUntil = undefined;
     admin.refreshTokenHash = undefined;
+    admin.passwordChangedAt = new Date();
     await admin.save();
+    await AdminSession.deleteMany({ admin: admin._id });
 
     return success(
       res,
@@ -243,7 +300,8 @@ const resetPassword = async (req, res) => {
  */
 const getMe = async (req, res) => {
   try {
-    return success(res, { admin: req.admin }, "Authenticated admin profile retrieved.");
+    const accessToken = generateAccessToken(req.admin);
+    return success(res, { admin: req.admin, accessToken }, "Authenticated admin profile retrieved.");
   } catch {
     return error(res, "Failed to retrieve profile.", 500);
   }
@@ -255,7 +313,7 @@ const getMe = async (req, res) => {
  */
 const refreshToken = async (req, res) => {
   try {
-    const token = req.cookies?.refreshToken || req.body?.refreshToken;
+    const token = req.cookies?.refreshToken;
 
     if (typeof token !== "string" || !token.trim()) {
       return error(res, "Refresh token is missing.", 401);
@@ -266,9 +324,14 @@ const refreshToken = async (req, res) => {
       return error(res, "Invalid or expired refresh token. Please log in again.", 401);
     }
 
-    const admin = await adminService.findById(decoded.id);
-    if (!admin) {
-      return error(res, "Admin user no longer exists.", 401);
+    const admin = await Admin.findById(decoded.id).select("+refreshTokenHash");
+    if (
+      !admin ||
+      !ADMIN_ROLES.includes(admin.role) ||
+      !admin.refreshTokenHash ||
+      admin.refreshTokenHash !== hashSessionToken(token.trim())
+    ) {
+      return error(res, "Session is invalid or revoked. Please log in again.", 401);
     }
 
     const newAccessToken = generateAccessToken(admin);
@@ -285,7 +348,20 @@ const refreshToken = async (req, res) => {
  */
 const logout = async (req, res) => {
   try {
-    res.clearCookie("refreshToken", REFRESH_COOKIE_OPTIONS);
+    const sessionCookie = req.cookies?.[SESSION_COOKIE_NAME];
+    if (typeof sessionCookie === "string" && sessionCookie.trim()) {
+      const deletedSession = await AdminSession.findOneAndDelete({
+        tokenHash: hashSessionToken(sessionCookie.trim()),
+      });
+      if (deletedSession?.admin) {
+        await Admin.findByIdAndUpdate(deletedSession.admin, {
+          $unset: { refreshTokenHash: 1 },
+        });
+      }
+    }
+    const cookieOptions = getCookieOptions(req);
+    res.clearCookie(SESSION_COOKIE_NAME, cookieOptions);
+    res.clearCookie("refreshToken", cookieOptions);
     return success(res, null, "Logged out successfully.");
   } catch {
     return error(res, "Logout failed.", 500);

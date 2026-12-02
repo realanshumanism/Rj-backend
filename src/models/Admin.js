@@ -40,6 +40,19 @@ const adminSchema = new mongoose.Schema(
       type: String,
       select: false,
     },
+    failedLoginAttempts: {
+      type: Number,
+      default: 0,
+      select: false,
+    },
+    lockUntil: {
+      type: Date,
+      select: false,
+    },
+    passwordChangedAt: {
+      type: Date,
+      select: false,
+    },
     resetOtpHash: {
       type: String,
       select: false,

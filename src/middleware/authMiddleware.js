@@ -1,33 +1,57 @@
-const { verifyAccessToken } = require("../utils/tokenHelper");
+const {
+  SESSION_COOKIE_NAME,
+  verifyAccessToken,
+  hashSessionToken,
+} = require("../utils/tokenHelper");
+const AdminSession = require("../models/AdminSession");
 const { adminService } = require("../services/dataService");
 const { error } = require("../utils/apiResponse");
 
+const ADMIN_ROLES = ["superadmin", "editor"];
+
 /**
- * Protect routes - requires valid JWT Bearer token
+ * Protect routes - authenticates via Bearer JWT or MongoDB-backed HttpOnly session cookie.
  */
 const requireAuth = async (req, res, next) => {
   try {
-    let token = null;
-
+    let bearerToken = null;
     if (
       req.headers.authorization &&
       req.headers.authorization.startsWith("Bearer ")
     ) {
-      token = req.headers.authorization.split(" ")[1];
+      bearerToken = req.headers.authorization.split(" ")[1];
     }
 
-    if (!token) {
-      return error(res, "Access denied. Authentication token required.", 401);
+    let admin = null;
+
+    if (bearerToken) {
+      const decoded = verifyAccessToken(bearerToken);
+      if (decoded?.id) {
+        const candidate = await adminService.findById(decoded.id);
+        if (candidate) {
+          const passwordChangedSec = candidate.passwordChangedAt
+            ? Math.floor(candidate.passwordChangedAt.getTime() / 1000)
+            : 0;
+          if (!decoded.iat || decoded.iat >= passwordChangedSec) {
+            admin = candidate;
+          }
+        }
+      }
     }
 
-    const decoded = verifyAccessToken(token);
-    if (!decoded) {
-      return error(res, "Invalid or expired authentication token.", 401);
+    const sessionCookie = req.cookies?.[SESSION_COOKIE_NAME];
+    if (!admin && typeof sessionCookie === "string" && sessionCookie.trim()) {
+      const session = await AdminSession.findOne({
+        tokenHash: hashSessionToken(sessionCookie.trim()),
+        expiresAt: { $gt: new Date() },
+      });
+      if (session?.admin) {
+        admin = await adminService.findById(session.admin);
+      }
     }
 
-    const admin = await adminService.findById(decoded.id);
     if (!admin) {
-      return error(res, "Admin user associated with token no longer exists.", 401);
+      return error(res, "Access denied. Please sign in to continue.", 401);
     }
 
     req.admin = admin;
@@ -44,11 +68,16 @@ const requireAuth = async (req, res, next) => {
 const requireRole = (...roles) => {
   return (req, res, next) => {
     if (!req.admin || !roles.includes(req.admin.role)) {
-      return error(res, "Forbidden: Insufficient privileges.", 403);
+      return error(res, "Forbidden: Admin privileges required.", 403);
     }
     next();
   };
 };
 
-module.exports = { requireAuth, requireRole };
+/**
+ * Verify authenticated user holds a valid Admin Panel role
+ */
+const requireAdmin = requireRole(...ADMIN_ROLES);
+
+module.exports = { requireAuth, requireRole, requireAdmin, ADMIN_ROLES };
 

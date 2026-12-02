@@ -24,12 +24,7 @@ router.get("/health", (req, res) => {
     database: {
       status: dbStatus.connected ? "connected" : "disconnected",
       mode: dbStatus.mode,
-      name: dbStatus.database,
-      ...(dbStatus.connected
-        ? {}
-        : {
-            hint: "Verify MONGODB_URI is set in environment variables and MongoDB Atlas Network Access allows connections.",
-          }),
+      name: dbStatus.connected ? dbStatus.database : null,
     },
     media: {
       storage: isCloudinaryConfigured()
