@@ -67,6 +67,8 @@ npm run seed:admin
 | :--- | :--- | :--- | :--- | :--- |
 | **System** | `GET` | `/health` | Public | Health check, DB mode & media storage status |
 | **Auth** | `POST` | `/auth/login` | Public (Rate-limited) | Admin authentication & token issuance |
+| | `POST` | `/auth/forgot-password` | Public (Rate-limited) | Send 6-digit OTP to admin Gmail |
+| | `POST` | `/auth/reset-password` | Public (Rate-limited) | Verify OTP & update admin password |
 | | `POST` | `/auth/refresh` | Public | Issue fresh access token |
 | | `POST` | `/auth/logout` | Public | Clear refresh cookie |
 | | `GET` | `/auth/me` | Protected | Authenticated admin profile |

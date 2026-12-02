@@ -27,10 +27,11 @@ const seedAdmin = async () => {
     let admin = await Admin.findOne({ username: username.trim() });
 
     if (admin) {
-      console.log(`Admin user '${username}' already exists. Updating password...`);
+      console.log(`Admin user '${username}' already exists. Updating email and password...`);
+      admin.email = email.trim().toLowerCase();
       admin.password = password;
       await admin.save();
-      console.log("Admin password updated successfully.");
+      console.log("Admin credentials updated successfully.");
     } else {
       admin = await Admin.create({
         username: username.trim(),

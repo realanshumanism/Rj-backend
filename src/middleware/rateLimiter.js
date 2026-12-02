@@ -16,6 +16,21 @@ const authLimiter = rateLimit({
 });
 
 /**
+ * Strict Rate Limiter for Password Reset / OTP endpoints
+ * Max 6 attempts per 15 minutes per IP
+ */
+const passwordResetLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 6,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    success: false,
+    message: "Too many password reset attempts. Please try again after 15 minutes.",
+  },
+});
+
+/**
  * Rate Limiter for Public Booking Inquiries (Anti-Spam)
  * Max 15 submissions per hour per IP
  */
@@ -30,5 +45,4 @@ const bookingLimiter = rateLimit({
   },
 });
 
-module.exports = { authLimiter, bookingLimiter };
-
+module.exports = { authLimiter, passwordResetLimiter, bookingLimiter };

@@ -27,6 +27,15 @@ const adminService = {
     return await Admin.findById(id).select("-password -refreshTokenHash");
   },
 
+  async findByEmailForReset(email) {
+    if (typeof email !== "string" || !email.trim()) {
+      return null;
+    }
+    return await Admin.findOne({ email: email.trim().toLowerCase() }).select(
+      "+password +refreshTokenHash +resetOtpHash +resetOtpExpiresAt +resetOtpAttempts"
+    );
+  },
+
   async updateLastLogin(id) {
     return await Admin.findByIdAndUpdate(id, { lastLogin: new Date() }, { new: true });
   },
