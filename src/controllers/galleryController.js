@@ -85,6 +85,25 @@ const createGalleryItem = async (req, res) => {
 const updateGalleryItem = async (req, res) => {
   try {
     const updateData = pickFields(req.body, GALLERY_UPDATABLE_FIELDS);
+    if (req.file) {
+      const uploadResult = await uploadMedia(req.file.buffer, {
+        folder: "rj_anshuman/gallery",
+        resource_type: "image",
+        mimetype: req.file.mimetype,
+      });
+      updateData.image = {
+        url: uploadResult.secure_url,
+        publicId: uploadResult.public_id,
+      };
+    } else if (typeof req.body.imageUrl === "string" && req.body.imageUrl.trim()) {
+      updateData.image = {
+        url: req.body.imageUrl.trim(),
+        publicId: "",
+      };
+    }
+    if (updateData.featured !== undefined) {
+      updateData.featured = updateData.featured === true || updateData.featured === "true";
+    }
     const updated = await galleryService.update(req.params.id, updateData);
     if (!updated) {
       return error(res, "Gallery item not found.", 404);

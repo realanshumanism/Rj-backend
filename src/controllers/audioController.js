@@ -89,6 +89,22 @@ const createAudioTrack = async (req, res) => {
 const updateAudioTrack = async (req, res) => {
   try {
     const updateData = pickFields(req.body, AUDIO_UPDATABLE_FIELDS);
+    if (req.file) {
+      const uploadResult = await uploadMedia(req.file.buffer, {
+        folder: "rj_anshuman/audio",
+        resource_type: "video",
+        mimetype: req.file.mimetype,
+      });
+      updateData.audioFile = {
+        url: uploadResult.secure_url,
+        publicId: uploadResult.public_id,
+      };
+    } else if (typeof req.body.audioUrl === "string" && req.body.audioUrl.trim()) {
+      updateData.audioFile = {
+        url: req.body.audioUrl.trim(),
+        publicId: "",
+      };
+    }
     const updated = await audioService.update(req.params.id, updateData);
     if (!updated) {
       return error(res, "Audio track not found.", 404);

@@ -89,6 +89,22 @@ const createVideoItem = async (req, res) => {
 const updateVideoItem = async (req, res) => {
   try {
     const updateData = pickFields(req.body, VIDEO_UPDATABLE_FIELDS);
+    if (req.file) {
+      const uploadResult = await uploadMedia(req.file.buffer, {
+        folder: "rj_anshuman/videos",
+        resource_type: "image",
+        mimetype: req.file.mimetype,
+      });
+      updateData.thumbnail = {
+        url: uploadResult.secure_url,
+        publicId: uploadResult.public_id,
+      };
+    } else if (typeof req.body.thumbnailUrl === "string" && req.body.thumbnailUrl.trim()) {
+      updateData.thumbnail = {
+        url: req.body.thumbnailUrl.trim(),
+        publicId: "",
+      };
+    }
     const updated = await videoService.update(req.params.id, updateData);
     if (!updated) {
       return error(res, "Video item not found.", 404);
